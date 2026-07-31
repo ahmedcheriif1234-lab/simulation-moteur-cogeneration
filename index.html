@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GE Jenbacher Style Gas CHP Engine Generator Set | Interactive Simulation & Digital Twin</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js for real-time telemetry graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <!-- Custom Application CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="dark-theme">
+    <!-- Header Navigation / Telemetry Bar -->
+    <header class="app-header">
+        <div class="logo-brand">
+            <div class="brand-icon">
+                <i class="fa-solid fa-bolt-lightning"></i>
+            </div>
+            <div class="brand-text">
+                <h1>JENBACHER CHP-1500 <span>SIMULATOR</span></h1>
+                <p>1.5 MWe / 1.6 MWth Gas Cogeneration Digital Twin</p>
+            </div>
+        </div>
+
+        <div class="system-status-bar">
+            <div class="status-indicator" id="status-indicator">
+                <span class="status-dot off"></span>
+                <span class="status-text" id="status-text">OFFLINE</span>
+            </div>
+            
+            <div class="quick-metric">
+                <span class="lbl">GRID FREQ</span>
+                <span class="val" id="head-freq">0.00 <small>Hz</small></span>
+            </div>
+            <div class="quick-metric">
+                <span class="lbl">TOTAL EFFICIENCY</span>
+                <span class="val highlight-green" id="head-eff">0.0 <small>%</small></span>
+            </div>
+            <div class="quick-metric">
+                <span class="lbl">CO₂ SAVED</span>
+                <span class="val highlight-cyan" id="head-co2">0 <small>kg/h</small></span>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <button class="icon-btn" id="audio-toggle" title="Toggle Audio Sound Engine">
+                <i class="fa-solid fa-volume-xmark"></i>
+            </button>
+            <button class="icon-btn" id="info-btn" title="Equipment Information">
+                <i class="fa-solid fa-circle-info"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="app-container">
+        
+        <!-- Left Side: 3D / 2D Visualizer Viewport -->
+        <section class="viewport-section">
+            <div class="viewport-toolbar">
+                <div class="view-mode-selector">
+                    <button class="mode-btn active" id="btn-view-3d">
+                        <i class="fa-solid fa-cube"></i> 3D Model
+                    </button>
+                    <button class="mode-btn" id="btn-view-2d">
+                        <i class="fa-solid fa-diagram-project"></i> 2D Schematic
+                    </button>
+                </div>
+
+                <div class="camera-presets" id="camera-presets">
+                    <span class="preset-label">Camera:</span>
+                    <button class="cam-btn active" data-cam="default">Overall</button>
+                    <button class="cam-btn" data-cam="engine">V-Block</button>
+                    <button class="cam-btn" data-cam="turbo">Turbocharger</button>
+                    <button class="cam-btn" data-cam="generator">Generator</button>
+                    <button class="cam-btn" data-cam="heat">Heat Exchanger</button>
+                    <button class="cam-btn" data-cam="cabinet">Control Cabinet</button>
+                </div>
+
+                <div class="viewport-toggles">
+                    <label class="toggle-switch" title="Toggle Cylinder Glass Transparency Cutaway">
+                        <input type="checkbox" id="chk-cutaway" checked>
+                        <span class="slider-round"></span>
+                        <span class="lbl-text">Cutaway View</span>
+                    </label>
+                    <label class="toggle-switch" title="Toggle Fluid & Particle Flow Overlay">
+                        <input type="checkbox" id="chk-particles" checked>
+                        <span class="slider-round"></span>
+                        <span class="lbl-text">Flow Particles</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="viewport-canvas-container">
+                <!-- 3D ThreeJS Canvas -->
+                <div id="three-canvas-container" class="canvas-layer active"></div>
+                
+                <!-- 2D SVG/Canvas Technical Schematic -->
+                <div id="schematic-container" class="canvas-layer">
+                    <svg id="schematic-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet"></svg>
+                </div>
+
+                <!-- Component Hover Tooltip / Floating Overlay -->
+                <div id="component-tooltip" class="floating-tooltip hidden">
+                    <div class="tooltip-header">
+                        <h4 id="tooltip-title">Component Name</h4>
+                        <span class="tooltip-tag" id="tooltip-tag">SYSTEM</span>
+                    </div>
+                    <p id="tooltip-desc">Description of component functionality.</p>
+                    <div class="tooltip-specs" id="tooltip-specs">
+                        <!-- Dynamic specs -->
+                    </div>
+                </div>
+
+                <!-- 3D Floating Component Labels Overlay -->
+                <div id="callout-overlay" class="callout-overlay"></div>
+
+                <!-- Viewport Control Overlay -->
+                <div class="viewport-overlay-hint">
+                    <span><i class="fa-solid fa-arrow-pointer"></i> Drag to Rotate | Scroll to Zoom | Click Component to Inspect</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Side: Control & Simulation Dashboard -->
+        <aside class="dashboard-section">
+            
+            <!-- Master Control Panel -->
+            <div class="dash-card control-card">
+                <div class="card-header">
+                    <h3><i class="fa-solid fa-sliders"></i> MASTER CONTROLS</h3>
+                    <div class="sequence-state" id="seq-state-badge">STOPPED</div>
+                </div>
+                
+                <div class="control-actions">
+                    <button class="action-btn start-btn" id="btn-start">
+                        <i class="fa-solid fa-play"></i> START ENGINE
+                    </button>
+                    <button class="action-btn stop-btn" id="btn-stop" disabled>
+                        <i class="fa-solid fa-stop"></i> STOP / COOLDOWN
+                    </button>
+                    <button class="action-btn estop-btn" id="btn-estop">
+                        <i class="fa-solid fa-triangle-exclamation"></i> E-STOP
+                    </button>
+                </div>
+
+                <div class="sliders-grid">
+                    <!-- Engine Load Slider -->
+                    <div class="slider-group">
+                        <div class="slider-label-row">
+                            <span><i class="fa-solid fa-gauge-high"></i> Engine Target Load</span>
+                            <span class="slider-value" id="val-load-target">75%</span>
+                        </div>
+                        <input type="range" id="slider-load" min="0" max="100" value="75" step="1">
+                        <div class="slider-ticks">
+                            <span>0% (Idle)</span>
+                            <span>25%</span>
+                            <span>50%</span>
+                            <span>75%</span>
+                            <span>100% (Full)</span>
+                        </div>
+                    </div>
+
+                    <!-- Fuel Type Selector -->
+                    <div class="control-row">
+                        <label for="select-fuel"><i class="fa-solid fa-gas-pump"></i> Fuel Specification</label>
+                        <select id="select-fuel" class="custom-select">
+                            <option value="ng" selected>Pipeline Natural Gas (CH₄ 95% - LHV 36.0 MJ/Nm³)</option>
+                            <option value="biogas">Landfill / Agricultural Biogas (CH₄ 60% - LHV 21.6 MJ/Nm³)</option>
+                            <option value="syngas">Industrial Syngas / Wood Gas (LHV 15.0 MJ/Nm³)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Scenario Presets -->
+                <div class="preset-pills">
+                    <span class="preset-title">Presets:</span>
+                    <button class="pill-btn" id="preset-max">Full CHP Load (100%)</button>
+                    <button class="pill-btn" id="preset-biogas">Biogas Eco Mode</button>
+                    <button class="pill-btn" id="preset-part">Part Load (50%)</button>
+                </div>
+            </div>
+
+            <!-- Live Telemetry Gauges Card Grid -->
+            <div class="gauges-grid">
+                
+                <!-- Electrical Output -->
+                <div class="dash-card gauge-card accent-cyan">
+                    <div class="gauge-title">
+                        <i class="fa-solid fa-bolt"></i> ELECTRICAL POWER
+                    </div>
+                    <div class="gauge-value" id="gauge-pelec">0 <small>kWe</small></div>
+                    <div class="gauge-bar-bg">
+                        <div class="gauge-bar-fill" id="bar-pelec" style="width: 0%;"></div>
+                    </div>
+                    <div class="gauge-foot">
+                        <span>Rated: 1500 kWe</span>
+                        <span id="txt-elec-eff">η_el: 0.0%</span>
+                    </div>
+                </div>
+
+                <!-- Thermal Output -->
+                <div class="dash-card gauge-card accent-orange">
+                    <div class="gauge-title">
+                        <i class="fa-solid fa-fire-burner"></i> THERMAL POWER RECOVERY
+                    </div>
+                    <div class="gauge-value" id="gauge-ptherm">0 <small>kWth</small></div>
+                    <div class="gauge-bar-bg">
+                        <div class="gauge-bar-fill orange" id="bar-ptherm" style="width: 0%;"></div>
+                    </div>
+                    <div class="gauge-foot-split">
+                        <span title="Exhaust Gas Heat Exchanger"><i class="fa-solid fa-smog"></i> Exh: <strong id="val-hexh">0 kW</strong></span>
+                        <span title="Cooling Water Jacket Heat Exchanger"><i class="fa-solid fa-droplet"></i> Jacket: <strong id="val-hjack">0 kW</strong></span>
+                    </div>
+                </div>
+
+                <!-- Engine Speed / Frequency -->
+                <div class="dash-card gauge-card accent-green">
+                    <div class="gauge-title">
+                        <i class="fa-solid fa-rotate"></i> ENGINE SPEED
+                    </div>
+                    <div class="gauge-value" id="gauge-rpm">0 <small>RPM</small></div>
+                    <div class="gauge-bar-bg">
+                        <div class="gauge-bar-fill green" id="bar-rpm" style="width: 0%;"></div>
+                    </div>
+                    <div class="gauge-foot">
+                        <span>Rated: 1500 RPM (50Hz)</span>
+                        <span id="txt-cyl-count">12 Cylinders (V12)</span>
+                    </div>
+                </div>
+
+                <!-- Combined Efficiency & Emissions -->
+                <div class="dash-card gauge-card accent-purple">
+                    <div class="gauge-title">
+                        <i class="fa-solid fa-leaf"></i> TOTAL CHP EFFICIENCY
+                    </div>
+                    <div class="gauge-value" id="gauge-eff">0.0 <small>%</small></div>
+                    <div class="gauge-bar-bg">
+                        <div class="gauge-bar-fill purple" id="bar-eff" style="width: 0%;"></div>
+                    </div>
+                    <div class="gauge-foot">
+                        <span>Fuel: <strong id="val-fuel-flow">0 Nm³/h</strong></span>
+                        <span>Exhaust Temp: <strong id="val-exh-temp">20 °C</strong></span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Real-Time Telemetry Graph -->
+            <div class="dash-card graph-card">
+                <div class="card-header">
+                    <h3><i class="fa-solid fa-chart-line"></i> REAL-TIME POWER OUTPUT HISTORY</h3>
+                    <div class="graph-legend">
+                        <span class="lg-item elec"><i class="fa-solid fa-square"></i> Electrical (kWe)</span>
+                        <span class="lg-item therm"><i class="fa-solid fa-square"></i> Thermal (kWth)</span>
+                        <span class="lg-item eff"><i class="fa-solid fa-square"></i> Efficiency (%)</span>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="telemetry-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Environmental & Economic Impact Summary -->
+            <div class="dash-card impact-card">
+                <div class="card-header">
+                    <h3><i class="fa-solid fa-earth-americas"></i> COGENERATION IMPACT (VS. SEPARATE POWER & BOILER)</h3>
+                </div>
+                <div class="impact-grid">
+                    <div class="impact-item">
+                        <span class="lbl">Primary Energy Savings</span>
+                        <span class="val" id="imp-energy-saved">0 <small>MWh/yr</small></span>
+                    </div>
+                    <div class="impact-item">
+                        <span class="lbl">Annual CO₂ Offset</span>
+                        <span class="val highlight-cyan" id="imp-co2-annual">0 <small>Tons CO₂/yr</small></span>
+                    </div>
+                    <div class="impact-item">
+                        <span class="lbl">Equiv. Trees Planted</span>
+                        <span class="val highlight-green" id="imp-trees">0 <small>Trees</small></span>
+                    </div>
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- Detailed Info Modal -->
+    <div id="info-modal" class="modal-backdrop hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fa-solid fa-industry"></i> GE Jenbacher Gas Engine Cogeneration System</h2>
+                <button class="modal-close" id="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <h3>System Architecture & Working Principle</h3>
+                <p>A Combined Heat and Power (CHP) plant simultaneously generates electrical power and useful thermal energy from a single fuel source (Natural Gas or Biogas).</p>
+                
+                <div class="modal-specs-grid">
+                    <div class="spec-box">
+                        <i class="fa-solid fa-gear"></i>
+                        <h4>Internal Combustion Engine</h4>
+                        <p>High-efficiency 12-cylinder V-configuration gas engine driving a direct-coupled synchronous alternator at 1500 RPM.</p>
+                    </div>
+                    <div class="spec-box">
+                        <i class="fa-solid fa-wind"></i>
+                        <h4>Turbocharger & Air Cooling</h4>
+                        <p>Exhaust-driven turbocharger forces compressed air into intercooler combustion chambers for lean-burn optimization.</p>
+                    </div>
+                    <div class="spec-box">
+                        <i class="fa-solid fa-fire"></i>
+                        <h4>Heat Recovery System</h4>
+                        <p>Recovers high-grade heat from engine cooling water jacket (~85-95°C) and hot exhaust gases (~480°C) via plate & shell-tube exchangers.</p>
+                    </div>
+                    <div class="spec-box">
+                        <i class="fa-solid fa-bolt"></i>
+                        <h4>Synchronous Alternator</h4>
+                        <p>Converts mechanical rotational energy into 3-phase AC electricity at 400V/11kV with grid-tied synchronization.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script Modules -->
+    <script src="simulation.js"></script>
+    <script src="audio.js"></script>
+    <script src="engine3d.js"></script>
+    <script src="schematic2d.js"></script>
+    <script src="dashboard.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
